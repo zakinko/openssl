@@ -3123,7 +3123,7 @@ end:
 
 /*
  * Test that a DTLS 1.3 record can carry as much data as the Max Fragment Length
- * allows, but no more than that.
+ * allows, and that a longer one is dropped without ending the connection.
  * Test 0: 2^14 bytes
  * Test 1: 512 bytes, with a Max Fragment Length of 512
  * Test 2: 513 bytes, with a Max Fragment Length of 512
@@ -3171,12 +3171,13 @@ static int test_dtls13_max_record(int idx)
         goto end;
 
     if (idx == 2) {
+        /* The record is dropped and the connection goes on */
         if (!TEST_false(SSL_read_ex(sssl, buf, sizeof(buf), &len))
-            || !TEST_int_eq(SSL_get_error(sssl, 0), SSL_ERROR_SSL)
-            || !TEST_int_eq(ERR_GET_REASON(ERR_peek_error()),
-                SSL_R_DATA_LENGTH_TOO_LONG))
+            || !TEST_int_eq(SSL_get_error(sssl, 0), SSL_ERROR_WANT_READ)
+            || !TEST_true(SSL_write_ex(cssl, msg, 1, &len))
+            || !TEST_true(SSL_read_ex(sssl, buf, sizeof(buf), &len))
+            || !TEST_mem_eq(buf, len, msg, 1))
             goto end;
-        ERR_clear_error();
     } else if (!TEST_true(SSL_read_ex(sssl, buf, sizeof(buf), &len))
         || !TEST_mem_eq(buf, len, msg, msglen)) {
         goto end;

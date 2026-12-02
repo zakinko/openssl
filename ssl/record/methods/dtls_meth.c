@@ -286,6 +286,16 @@ static int dtls_process_record(OSSL_RECORD_LAYER *rl, DTLS_BITMAP *bitmap)
         && DTLS13_UNI_HDR_FIX_BITS_IS_SET(rr->type))
         max_len++;
     if (rr->length > max_len) {
+        if (rl->version == DTLS1_3_VERSION) {
+            /*
+             * RFC 9147 section 4.5.2: "invalid records SHOULD be silently
+             * discarded, thus preserving the association", and "generating
+             * fatal alerts is NOT RECOMMENDED" over UDP.
+             */
+            rr->length = 0;
+            rl->packet_length = 0;
+            goto end;
+        }
         RLAYERfatal(rl, SSL_AD_RECORD_OVERFLOW, SSL_R_DATA_LENGTH_TOO_LONG);
         goto end;
     }
