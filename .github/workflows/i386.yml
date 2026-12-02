@@ -1,0 +1,29 @@
+name: netbsd-atomics
+on:
+  push:
+    branches: [wip-i386-atomics]
+concurrency:
+  group: netbsd-atomics-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  vm:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: i386-11.0, mode: after, limit: 240 }
+          - { name: i386-11.0, mode: before, limit: 60 }
+          - { name: i386-11.0, mode: i586, limit: 90 }
+          - { name: macppc-9.4, mode: macppc, limit: 340 }
+    name: ${{ matrix.name }} ${{ matrix.mode }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.limit }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-system-ppc qemu-utils netcat-openbsd
+          sudo chmod 666 /dev/kvm || true
+      - run: sh .github/ci/run.sh ${{ matrix.name }} ${{ matrix.mode }}
+      - if: failure()
+        run: tail -60 .vm/*.console.log 2>/dev/null || true
