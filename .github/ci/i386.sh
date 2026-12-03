@@ -3,6 +3,8 @@ L=/root
 t=after; a=
 [ $MODE = before ] && t=before
 [ $MODE = i586 ] && a=-march=i586
+case $MODE in clang) CC=clang; export CC;; clang586) CC=clang; export CC; a=-march=i586;; esac
+${CC:-cc} --version | head -1; ${CC:-cc} $a -dM -E -x c /dev/null | egrep 'LLONG_LOCK_FREE|__i[3456]86 '
 cd /root/$t || exit 1
 ./config $a > $L/conf.log 2>&1 || { tail $L/conf.log; exit 1; }
 grep -i 'for target' $L/conf.log

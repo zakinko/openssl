@@ -50,6 +50,7 @@ cc -dM -E -x c /dev/null | egrep 'LLONG_LOCK_FREE|__i[3456]86 '
 ls /usr/lib/libatomic* 2>&1 || true
 PKG_PATH=https://cdn.netbsd.org/pub/pkgsrc/packages/NetBSD/i386/$(uname -r | cut -d_ -f1)/All pkg_add perl
 G
+case $MODE in clang*) $SSH 'PATH=/sbin:/usr/sbin:/bin:/usr/bin:/usr/pkg/bin; PKG_PATH=https://cdn.netbsd.org/pub/pkgsrc/packages/NetBSD/i386/$(uname -r | cut -d_ -f1)/All pkg_add clang' ;; esac
 t=after; [ $MODE = before ] && t=before
 $SSH "cd /root && tar xf -" < $t.tar
 $SSH env MODE=$MODE sh -s < $TOP/.github/ci/i386.sh
