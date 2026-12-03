@@ -11,11 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: i386-11.0, mode: after, limit: 240 }
-          - { name: i386-11.0, mode: before, limit: 60 }
-          - { name: i386-11.0, mode: i586, limit: 90 }
-          - { name: i386-11.0, mode: clang, limit: 120 }
-          - { name: i386-11.0, mode: clang586, limit: 120 }
+          - { name: macppc-9.4, mode: macppc, limit: 240 }
     name: ${{ matrix.name }} ${{ matrix.mode }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.limit }}
