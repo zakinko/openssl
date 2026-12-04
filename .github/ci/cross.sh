@@ -11,7 +11,9 @@ for v in before after; do
 done
 cp -R after broken
 git clone -q --depth 1 -b netbsd-11 https://github.com/NetBSD/src
-(cd src && ./build.sh -U -u -j4 -m $M -a $A -O $W/obj -T $W/tools tools > $W/tools.log 2>&1) || { grep -n -E ' error: |Error [0-9]|rror:|cannot find|No such file' $W/tools.log | grep -v -E 'Werror|Wno-error' | head -25 | cut -c1-300; tail -15 $W/tools.log; exit 1; }
+(cd src && ./build.sh -U -u -j4 -m $M -a $A -O $W/obj -T $W/tools tools > $W/tools.log 2>&1) ||
+# the host gcc defaults to C23, where static_assert is a keyword (binutils mips-formats.h)
+(echo 'tools: retry with -std=gnu17'; cd src && HOST_CC='cc -std=gnu17' ./build.sh -U -u -j4 -m $M -a $A -O $W/obj -T $W/tools tools > $W/tools.log 2>&1) || { grep -n -E ' error: |Error [0-9]|rror:|cannot find|No such file' $W/tools.log | grep -v -E 'Werror|Wno-error' | head -25 | cut -c1-300; tail -15 $W/tools.log; exit 1; }
 GCC=$(ls $W/tools/bin/*-gcc | head -1); P=${GCC%gcc}
 echo "gcc: $GCC"; $GCC --version | head -1
 mkdir sys
@@ -26,12 +28,12 @@ echo "libc.a atomic symbols ($(${P}nm sys/usr/lib/libc.a 2>/dev/null | grep -c '
 for v in before after broken; do
 	d=; [ $v = broken ] && d=-DBROKEN_CLANG_ATOMICS
 	cd $W/$v
-	CC="$CC" AR=${P}ar RANLIB=${P}ranlib ./Configure BSD-generic32 -D${END}_ENDIAN $d -static no-asm no-shared no-module no-dso no-fips -O1 > $W/conf-$v.log 2>&1 || { tail $W/conf-$v.log; exit 1; }
+	CC="$CC" AR=${P}ar RANLIB=${P}ranlib ./Configure BSD-generic32 -D${END}_ENDIAN $d no-asm no-shared no-module no-dso no-fips -O1 > $W/conf-$v.log 2>&1 || { tail $W/conf-$v.log; exit 1; }
 	make -s -j4 build_generated crypto/buildinf.h > $W/gen-$v.log 2>&1 || { tail $W/gen-$v.log; exit 1; }
 	make -j4 -k test/threadstest > $W/build-$v.log 2>&1 < /dev/null && rc=0 || rc=$?
 	o=crypto/libcrypto-lib-threads_pthread.o
-	echo "== $v: make=$rc"
-	echo "   object: undefined $(${P}nm -u $o 2>/dev/null | grep -E '__atomic|__sync' | awk '{print $2}' | tr '\n' ' ') sim_lock=$(${P}nm $o 2>/dev/null | grep -c atomic_sim_lock)"
+	echo "== $v: make=$rc threads=$(grep -c 'define OPENSSL_THREADS' include/openssl/configuration.h) $(grep -E '^CNF_CFLAGS|^CFLAGS=' Makefile | tr '\n' ' ' | cut -c1-160)"
+	echo "   object: undefined $(${P}nm -u $o | grep -E '__atomic|__sync' | awk '{print $2}' | tr '\n' ' ') sim_lock=$(${P}nm $o | grep -c atomic_sim_lock) lock_calls=$(${P}objdump -dr $o | grep -c pthread_mutex_lock)"
 	grep -h 'undefined reference' $W/build-$v.log | sed 's/.*undefined/undefined/' | sort | uniq -c
 	grep -h -E 'error:|Error code' $W/build-$v.log | grep -v 'undefined reference' | sort | uniq -c | head -5
 	ls -l test/threadstest 2>&1 | cut -c1-120
@@ -40,7 +42,8 @@ cd $W
 [ -x after/test/threadstest ] || { echo "after does not link"; exit 1; }
 [ -n "$VM" ] || exit 0
 # VM で走らせる
-tar cf run.tar after/test/threadstest after/test/default.cnf after/test/recipes/90-test_threads_data after/test/certs broken/test/threadstest
+[ -x before/test/threadstest ] && b=before/test/threadstest || b=
+tar cf run.tar after/test/threadstest after/test/default.cnf after/test/recipes/90-test_threads_data after/test/certs broken/test/threadstest $b
 IMG=https://github.com/zakinko/netbsd-ci-images/releases/download/images
 git clone -q --depth 1 https://github.com/zakinko/netbsd-ci-images vm; cd vm
 for f in $VM.qcow2 $VM.qemu; do curl -fsSL -o $f $IMG/$f; done
@@ -53,10 +56,11 @@ $SSH sh -s <<'G'
 PATH=/sbin:/usr/sbin:/bin:/usr/bin
 uname -a
 cd /root/after || exit 1
-for b in after broken; do
+for b in after broken before; do
+	[ -x /root/$b/test/threadstest ] || continue
 	date; echo "== run $b"
 	/root/$b/test/threadstest -config test/default.cnf test/recipes/90-test_threads_data > /root/$b.log 2>&1; echo "rc=$?"
-	grep -c '^ok ' /root/$b.log; grep -E '^not ok|^1\.\.' /root/$b.log | tail -5
+	echo "ok=$(grep -c '^ok ' /root/$b.log)"; grep -E '^not ok|^1\.\.|rror' /root/$b.log | tail -5; ldd /root/$b/test/threadstest 2>&1 | tail -3
 done
 date
 G
