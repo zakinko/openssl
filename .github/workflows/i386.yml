@@ -6,21 +6,30 @@ concurrency:
   group: netbsd-atomics-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  vm:
+  cross:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: macppc-9.4, mode: macppc, limit: 240 }
-    name: ${{ matrix.name }} ${{ matrix.mode }}
+          - { m: i386,   a: i386,      sets: i386,            e: L, vm: i386-11.1 }
+          - { m: macppc, a: powerpc,   sets: macppc,          e: B, vm: macppc-11.1 }
+          - { m: sparc,  a: sparc,     sets: sparc,           e: B, vm: sparc-11.1 }
+          - { m: hppa,   a: hppa,      sets: hppa,            e: B, vm: hppa-11.1 }
+          - { m: evbarm, a: earmv7hf,  sets: evbarm-earmv7hf, e: L, vm: "" }
+          - { m: evbarm, a: earmv5,    sets: evbarm-earmv5,   e: L, vm: "" }
+          - { m: evbmips, a: mipsel,   sets: evbmips-mipsel,  e: L, vm: "" }
+          - { m: mac68k, a: m68k,      sets: mac68k,          e: B, vm: "" }
+          - { m: evbsh3, a: sh3el,     sets: evbsh3-sh3el,    e: L, vm: "" }
+          - { m: vax,    a: vax,       sets: vax,             e: L, vm: "" }
+    name: ${{ matrix.m }} ${{ matrix.a }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.limit }}
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-system-x86 qemu-system-ppc qemu-utils netcat-openbsd
+          sudo apt-get install -y -qq build-essential zlib1g-dev qemu-system-x86 qemu-system-ppc qemu-system-sparc qemu-system-misc qemu-utils netcat-openbsd
           sudo chmod 666 /dev/kvm || true
-      - run: sh .github/ci/run.sh ${{ matrix.name }} ${{ matrix.mode }}
+      - run: sh .github/ci/cross.sh ${{ matrix.m }} ${{ matrix.a }} ${{ matrix.sets }} ${{ matrix.e }} ${{ matrix.vm }}
       - if: failure()
-        run: tail -60 .vm/*.console.log 2>/dev/null || true
+        run: tail -60 .x/vm/*.console.log 2>/dev/null || true
