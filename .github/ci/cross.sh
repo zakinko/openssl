@@ -13,7 +13,7 @@ cp -R after broken
 git clone -q --depth 1 -b netbsd-11 https://github.com/NetBSD/src
 (cd src && ./build.sh -U -u -j4 -m $M -a $A -O $W/obj -T $W/tools tools > $W/tools.log 2>&1) ||
 # the host gcc defaults to C23, where static_assert is a keyword (binutils mips-formats.h)
-(echo 'tools: retry with -std=gnu17'; cd src && HOST_CC='cc -std=gnu17' ./build.sh -U -u -j4 -m $M -a $A -O $W/obj -T $W/tools tools > $W/tools.log 2>&1) || { grep -n -E ' error: |Error [0-9]|rror:|cannot find|No such file' $W/tools.log | grep -v -E 'Werror|Wno-error' | head -25 | cut -c1-300; tail -15 $W/tools.log; exit 1; }
+(echo 'tools: retry with -std=gnu17'; rm -rf $W/obj $W/tools; cd src && HOST_CC='cc -std=gnu17' ./build.sh -U -u -j4 -m $M -a $A -O $W/obj -T $W/tools tools > $W/tools.log 2>&1) || { grep -n -E ' error: |Error [0-9]|rror:|cannot find|No such file' $W/tools.log | grep -v -E 'Werror|Wno-error' | head -25 | cut -c1-300; tail -15 $W/tools.log; exit 1; }
 GCC=$(ls $W/tools/bin/*-gcc | head -1); P=${GCC%gcc}
 echo "gcc: $GCC"; $GCC --version | head -1
 mkdir sys
