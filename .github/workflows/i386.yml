@@ -11,7 +11,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { m: i386,   a: i386,      sets: i386,            e: L, vm: i386-11.1 }
+          - { m: macppc, a: powerpc,   sets: macppc,          e: B, vm: macppc-11.1 }
+          - { m: sparc,  a: sparc,     sets: sparc,           e: B, vm: sparc-11.1 }
+          - { m: hppa,   a: hppa,      sets: hppa,            e: B, vm: hppa-11.1 }
+          - { m: evbarm, a: earmv7hf,  sets: evbarm-earmv7hf, e: L, vm: "" }
+          - { m: evbarm, a: earmv5,    sets: evbarm-earmv5,   e: L, vm: "" }
           - { m: evbmips, a: mipsel,   sets: evbmips-mipsel,  e: L, vm: "" }
+          - { m: mac68k, a: m68k,      sets: mac68k,          e: B, vm: "" }
+          - { m: evbsh3, a: sh3el,     sets: evbsh3-sh3el,    e: L, vm: "" }
+          - { m: vax,    a: vax,       sets: vax,             e: L, vm: "" }
     name: ${{ matrix.m }} ${{ matrix.a }}
     runs-on: ubuntu-latest
     timeout-minutes: 330
