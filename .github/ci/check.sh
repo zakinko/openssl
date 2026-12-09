@@ -26,7 +26,15 @@ if [ -n "${BUILDCC:-}" ]; then export CC=$BUILDCC; fi
 $MK -j4 > build.log 2>&1; rc=$?; echo "build rc=$rc warnings=$(grep -c 'warning:' build.log)"
 if [ $rc != 0 ]; then grep -E 'error|Error' build.log | head -15; exit 1; fi
 grep 'warning:' build.log | sort | uniq -c | sort -rn | head -8
-$MK test HARNESS_JOBS=4 > test.log 2>&1; rc=$?; echo "test rc=$rc"
+# A hung test otherwise runs into the job timeout and loses the log.
+$MK test HARNESS_JOBS=4 > test.log 2>&1 & tp=$!
+n=0; while kill -0 $tp 2>/dev/null && [ $n -lt ${TEST_MINUTES:-60} ]; do sleep 60; n=$((n+1)); done
+if kill -0 $tp 2>/dev/null; then
+	echo "test timed out after $n minutes; last lines:"; tail -15 test.log
+	ps -ax -o pid,etime,command | grep -E 'test/|perl' | grep -v grep | head -10
+	kill $tp; pkill -f "$PWD/test/" 2>/dev/null; rc=124
+else wait $tp; rc=$?; fi
+echo "test rc=$rc"
 grep -E '^Files=|^Result:' test.log | tail -2
 grep -E '^test/.*\.t .*(Dubious|Failed)|^[0-9a-z_/.]+\.t +\(Wstat|Failed tests?:|not ok' test.log | head -25
 exit 0
