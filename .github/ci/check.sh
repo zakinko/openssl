@@ -1,0 +1,29 @@
+#!/bin/sh
+# Build an OpenSSL release the way pkgsrc does, but without pkgsrc's
+# per-OS workarounds, to see which of them are still needed.
+# usage: check.sh <label>   env: REF (tag), MAKE, BUILDCC
+set -u
+L=$1; R=${REF:-openssl-4.1.1}; MK=${MAKE:-make}
+echo "== $L $R"; uname -a
+W=$PWD/w; rm -rf $W; mkdir -p $W; cd $W || exit 2
+U=https://github.com/openssl/openssl/releases/download/$R/$R.tar.gz
+if command -v curl >/dev/null; then curl -sSfL -o o.tgz $U; elif command -v wget >/dev/null; then wget -q -O o.tgz $U; else ftp -o o.tgz $U; fi || exit 2
+gzip -dc o.tgz | tar xf - && cd $R || exit 2
+perl -v | sed -n 2p
+for c in cc gcc clang; do command -v $c >/dev/null && echo "$c: $($c --version 2>&1 | head -1)"; done
+g() { echo "--- guess with: ${*:-(nothing)}"; env "$@" ./Configure -t > g.log 2>&1; echo "rc=$?"; grep -E 'Configuring OpenSSL|ERROR|WARNING|No C compiler' g.log | head -4; }
+g
+command -v gcc >/dev/null && g CC=gcc
+command -v cc >/dev/null && g CC=cc
+g KERNEL_BITS=32
+g KERNEL_BITS=64
+echo "--- build: CC=${BUILDCC:-(unset)} ./Configure shared $CFG"
+if [ -n "${BUILDCC:-}" ]; then export CC=$BUILDCC; fi
+./Configure shared ${CFG:-} > cfg.log 2>&1; echo "configure rc=$?"; grep 'Configuring OpenSSL' cfg.log
+$MK -j4 > build.log 2>&1; rc=$?; echo "build rc=$rc warnings=$(grep -c 'warning:' build.log)"
+if [ $rc != 0 ]; then grep -E 'error|Error' build.log | head -15; exit 1; fi
+grep 'warning:' build.log | sort | uniq -c | sort -rn | head -8
+$MK test HARNESS_JOBS=4 > test.log 2>&1; rc=$?; echo "test rc=$rc"
+grep -E '^Files=|^Result:' test.log | tail -2
+grep -E '^test/.*\.t .*(Dubious|Failed)|^[0-9a-z_/.]+\.t +\(Wstat|Failed tests?:|not ok' test.log | head -25
+exit 0
