@@ -11,7 +11,8 @@ W=$PWD/w; rm -rf $W; mkdir -p $W; cd $W || exit 2
 U=https://github.com/openssl/openssl/releases/download/$R/$R.tar.gz
 if command -v curl >/dev/null; then curl -sSfL -o o.tgz $U; elif command -v wget >/dev/null; then wget -q -O o.tgz $U; else ftp -o o.tgz $U; fi || exit 2
 T=tar; command -v gtar >/dev/null && T=gtar
-gzip -dc o.tgz | $T xf - && cd $R || exit 2
+# illumos tar exits non-zero on the pax global header but extracts the rest.
+gzip -dc o.tgz | $T xf -; cd $R || exit 2
 perl -v | sed -n 2p
 for c in cc gcc clang; do command -v $c >/dev/null && echo "$c: $($c --version 2>&1 | head -1)"; done
 g() { echo "--- guess with: ${*:-(nothing)}"; env "$@" ./Configure -t > g.log 2>&1; echo "rc=$?"; grep -E 'Configuring OpenSSL|ERROR|WARNING|No C compiler' g.log | head -4; }
@@ -37,4 +38,8 @@ else wait $tp; rc=$?; fi
 echo "test rc=$rc"
 grep -E '^Files=|^Result:' test.log | tail -2
 grep -E '^test/.*\.t .*(Dubious|Failed)|^[0-9a-z_/.]+\.t +\(Wstat|Failed tests?:|not ok' test.log | head -25
+# Show why each failed test failed.
+for t in $(sed -n 's/^.*[0-9]-\(test_[a-z0-9_]*\)\.t *(Wstat.*/\1/p' test.log | sort -u | head -5); do
+	echo "--- $t"; $MK test TESTS=$t V=1 2>&1 | tail -40
+done
 exit 0
