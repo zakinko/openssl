@@ -42,6 +42,23 @@ jobs:
             pkg install -q developer/gcc14 developer/build/gnu-make || true
           run: |
             PATH=/opt/gcc-14/bin:$PATH MAKE=gmake BUILDCC=gcc sh .github/ci/check.sh omnios-r151058
+  omnios-xopen:
+    runs-on: ubuntu-latest
+    # pkgsrc: CPPFLAGS.SunOS+= -D_XOPEN_SOURCE=600 -D__EXTENSIONS__
+    env:
+      CFG: -D_XOPEN_SOURCE=600 -D__EXTENSIONS__
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/omnios-vm@v1
+        with:
+          release: "r151058"
+          usesh: true
+          envs: REF CFG
+          prepare: |
+            pkg install -q developer/gcc14 developer/build/gnu-make || true
+          run: |
+            PATH=/opt/gcc-14/bin:$PATH MAKE=gmake BUILDCC=gcc sh .github/ci/check.sh omnios-r151058-xopen
   openbsd:
     runs-on: ubuntu-latest
     timeout-minutes: 200

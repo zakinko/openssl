@@ -40,6 +40,6 @@ grep -E '^Files=|^Result:' test.log | tail -2
 grep -E '^test/.*\.t .*(Dubious|Failed)|^[0-9a-z_/.]+\.t +\(Wstat|Failed tests?:|not ok' test.log | head -25
 # Show why each failed test failed.
 for t in $(sed -n 's/^.*[0-9]-\(test_[a-z0-9_]*\)\.t *(Wstat.*/\1/p' test.log | sort -u | head -5); do
-	echo "--- $t"; $MK test TESTS=$t V=1 2>&1 | tail -40
+	echo "--- $t"; $MK test TESTS=$t V=1 2>&1 | grep -v "^#   cmake-build/" | tail -60
 done
 exit 0
