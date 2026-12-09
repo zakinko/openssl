@@ -3,6 +3,8 @@
 # per-OS workarounds, to see which of them are still needed.
 # usage: check.sh <label>   env: REF (tag), MAKE, BUILDCC
 set -u
+# illumos and Solaris: grep -E and a tar that reads pax headers
+[ "$(uname -s)" = SunOS ] && PATH=/usr/gnu/bin:/usr/xpg4/bin:$PATH
 L=$1; R=${REF:-openssl-4.1.1}; MK=${MAKE:-make}
 echo "== $L $R"; uname -a
 W=$PWD/w; rm -rf $W; mkdir -p $W; cd $W || exit 2
