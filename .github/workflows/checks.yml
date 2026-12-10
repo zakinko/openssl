@@ -2,9 +2,6 @@ name: illumos-socket-debug
 on:
   push:
     branches: [wip-pkgsrc-debug]
-concurrency:
-  group: illumos-debug-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   omnios:
     runs-on: ubuntu-latest
@@ -19,3 +16,16 @@ jobs:
             pkg install -q developer/gcc14 developer/build/gnu-make || true
           run: |
             sh .github/ci/debug-illumos.sh
+  solaris-cmake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/solaris-vm@v1
+        with:
+          release: "11.4-gcc-14"
+          usesh: true
+          prepare: |
+            pkg install -q developer/build/gnu-make || true
+          run: |
+            sh .github/ci/debug-cmake.sh
