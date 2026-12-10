@@ -1,18 +1,34 @@
-name: illumos-socket-debug
+name: cmake-config-check
 on:
   push:
-    branches: [wip-pkgsrc-debug]
+    branches: [wip-cmake-check]
+env:
+  BASE: 3733e3e5032ce5cac5ad63d5ebd1cc0bb61230a9
+  FIX: e605a9d6f1ea1696ca5d49916161b679983c4a81
 jobs:
-  omnios:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh .github/ci/cmake-check.sh
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh .github/ci/cmake-check.sh
+  solaris:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - uses: vmactions/omnios-vm@v1
+      - uses: vmactions/solaris-vm@v1
         with:
-          release: "r151058"
+          release: "11.4-gcc-14"
           usesh: true
+          envs: BASE FIX
           prepare: |
-            pkg install -q developer/gcc14 developer/build/gnu-make || true
+            pkg install -q developer/build/gnu-make || true
           run: |
-            sh .github/ci/debug-illumos.sh
+            MAKE=gmake CC=gcc sh .github/ci/cmake-check.sh
