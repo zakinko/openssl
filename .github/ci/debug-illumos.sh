@@ -17,11 +17,12 @@ for v in plain xopen; do
 	for t in "quicapitest -test test_quic_write_read -iter 2 default test/default-recordpadding.cnf test/certs test/recipes/75-test_quicapi_data"; do
 		set -- $t; n=$1; shift
 		echo "-- truss $n"
-		LD_LIBRARY_PATH=$PWD truss -f -v bind,connect,getsockname,sendto,recvfrom,sendmsg,recvmsg -t so_socket,recvmsg,recvfrom,sendmsg,sendto,bind,connect,getsockname,pollsys,fcntl,setsockopt,getsockopt -o tr-$n.txt test/$n "$@" > $n.log 2>&1
+		LD_LIBRARY_PATH=$PWD truss -f -o tr-$n.txt test/$n "$@" > $n.log 2>&1
 		echo "rc=$?"; grep -E '^ *(#.*)?(not )?ok|ERROR' $n.log | head -6
 		echo "calls:"; sed 's/^[0-9\/]* *//' tr-$n.txt | sed 's/(.*//' | sort | uniq -c
 		echo "errors:"; grep 'Err#' tr-$n.txt | sed 's/^[0-9\/]* *//; s/0x[0-9A-Fa-f]*/X/g' | sort | uniq -c | sort -rn | head -12
-		echo "trace head:"; grep -v EAGAIN tr-$n.txt | head -120
+		echo "lwp and thread calls:"; grep -nE 'lwp_create|lwp_exit|lwp_park|thr_|Err#' tr-$n.txt | grep -v EAGAIN | head -40
+		echo "around the first sendto:"; l=$(grep -n 'sendto(' tr-$n.txt | head -1 | cut -d: -f1); sed -n "$((l>60?l-60:1)),$((l+5))p" tr-$n.txt
 	done
 	cd $W
 done
