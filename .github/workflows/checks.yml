@@ -1,75 +1,21 @@
-name: pkgsrc-workarounds
+name: illumos-socket-debug
 on:
   push:
-    branches: [wip-pkgsrc-checks]
+    branches: [wip-pkgsrc-debug]
 concurrency:
-  group: pkgsrc-workarounds-${{ github.ref }}
+  group: illumos-debug-${{ github.ref }}
   cancel-in-progress: true
-env:
-  REF: openssl-4.1.1
 jobs:
-  macos-arm64:
-    runs-on: macos-15
+  omnios:
+    runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - run: sh .github/ci/check.sh macos-arm64
-  solaris:
-    runs-on: ubuntu-latest
-    timeout-minutes: 200
-    steps:
-      - uses: actions/checkout@v4
-      - uses: vmactions/solaris-vm@v1
-        with:
-          release: "11.4-gcc-14"
-          usesh: true
-          envs: REF
-          prepare: |
-            pkg install -q developer/build/gnu-make || true
-          run: |
-            MAKE=gmake BUILDCC=gcc sh .github/ci/check.sh solaris-11.4
-  omnios:
-    runs-on: ubuntu-latest
-    timeout-minutes: 200
-    steps:
-      - uses: actions/checkout@v4
       - uses: vmactions/omnios-vm@v1
         with:
           release: "r151058"
           usesh: true
-          envs: REF
           prepare: |
             pkg install -q developer/gcc14 developer/build/gnu-make || true
           run: |
-            PATH=/opt/gcc-14/bin:$PATH MAKE=gmake BUILDCC=gcc sh .github/ci/check.sh omnios-r151058
-  omnios-xopen:
-    runs-on: ubuntu-latest
-    # pkgsrc: CPPFLAGS.SunOS+= -D_XOPEN_SOURCE=600 -D__EXTENSIONS__
-    env:
-      CFG: -D_XOPEN_SOURCE=600 -D__EXTENSIONS__
-    timeout-minutes: 200
-    steps:
-      - uses: actions/checkout@v4
-      - uses: vmactions/omnios-vm@v1
-        with:
-          release: "r151058"
-          usesh: true
-          envs: REF CFG
-          prepare: |
-            pkg install -q developer/gcc14 developer/build/gnu-make || true
-          run: |
-            PATH=/opt/gcc-14/bin:$PATH MAKE=gmake BUILDCC=gcc sh .github/ci/check.sh omnios-r151058-xopen
-  openbsd:
-    runs-on: ubuntu-latest
-    timeout-minutes: 200
-    steps:
-      - uses: actions/checkout@v4
-      - uses: vmactions/openbsd-vm@v1
-        with:
-          release: "7.8"
-          usesh: true
-          envs: REF
-          prepare: |
-            pkg_add -I gmake curl
-          run: |
-            MAKE=gmake sh .github/ci/check.sh openbsd-7.8
+            sh .github/ci/debug-illumos.sh
