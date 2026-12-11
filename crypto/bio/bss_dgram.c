@@ -24,6 +24,10 @@
 #define OPENSSL_SCTP_FORWARD_CUM_TSN_CHUNK_TYPE 0xc0
 #endif
 
+#if !defined(OPENSSL_SYS_WINDOWS) && defined(ENOPROTOOPT) && defined(POLLIN)
+#include <fcntl.h>
+#endif
+
 #if defined(OPENSSL_SYS_LINUX) && !defined(IP_MTU)
 #define IP_MTU 14 /* linux is lame */
 #endif
@@ -294,6 +298,25 @@ static int dgram_clear(BIO *a)
     return 1;
 }
 
+/*
+ * Some systems define SO_RCVTIMEO but do not implement it for sockets
+ * (Solaris 10 fails getsockopt() and setsockopt() with ENOPROTOOPT).
+ * There the receive timeout is kept in the BIO and dgram_read() waits for
+ * it with poll() before calling recvfrom().
+ */
+static int dgram_rcvtimeo_unsupported(BIO *b, int err)
+{
+#if !defined(OPENSSL_SYS_WINDOWS) && defined(ENOPROTOOPT) && defined(POLLIN)
+    bio_dgram_data *data = (bio_dgram_data *)b->ptr;
+
+    if (err == ENOPROTOOPT) {
+        data->no_rcvtimeo = 1;
+        return 1;
+    }
+#endif
+    return 0;
+}
+
 static void dgram_adjust_rcv_timeout(BIO *b)
 {
 #if defined(SO_RCVTIMEO)
@@ -318,11 +341,15 @@ static void dgram_adjust_rcv_timeout(BIO *b)
         struct timeval tv;
         socklen_t sz = sizeof(tv);
 
-        if (getsockopt(b->num, SOL_SOCKET, SO_RCVTIMEO, &tv, &sz) < 0)
+        if (data->no_rcvtimeo)
+            data->socket_timeout = data->recv_timeout;
+        else if (getsockopt(b->num, SOL_SOCKET, SO_RCVTIMEO, &tv, &sz) == 0)
+            data->socket_timeout = ossl_time_from_timeval(tv);
+        else if (dgram_rcvtimeo_unsupported(b, get_last_socket_error()))
+            data->socket_timeout = data->recv_timeout;
+        else
             ERR_raise_data(ERR_LIB_SYS, get_last_socket_error(),
                 "calling getsockopt()");
-        else
-            data->socket_timeout = ossl_time_from_timeval(tv);
 #endif
 
         /* Calculate time left until timer expires */
@@ -345,9 +372,10 @@ static void dgram_adjust_rcv_timeout(BIO *b)
                     "calling setsockopt()");
 #else
             tv = ossl_time_to_timeval(timeleft);
-            if (setsockopt(b->num, SOL_SOCKET, SO_RCVTIMEO, &tv,
-                    sizeof(tv))
-                < 0)
+            if (!data->no_rcvtimeo
+                && setsockopt(b->num, SOL_SOCKET, SO_RCVTIMEO, &tv,
+                       sizeof(tv))
+                    < 0)
                 ERR_raise_data(ERR_LIB_SYS, get_last_socket_error(),
                     "calling setsockopt()");
 #endif
@@ -395,12 +423,64 @@ static void dgram_reset_rcv_timeout(BIO *b)
 #else
         struct timeval tv = ossl_time_to_timeval(data->socket_timeout);
 
-        if (setsockopt(b->num, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) < 0)
+        if (!data->no_rcvtimeo
+            && setsockopt(b->num, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) < 0)
             ERR_raise_data(ERR_LIB_SYS, get_last_socket_error(),
                 "calling setsockopt()");
 #endif
     }
 #endif
+}
+
+/*
+ * Wait for the receive timeout where SO_RCVTIMEO is not available: the one
+ * set with BIO_CTRL_DGRAM_SET_RECV_TIMEOUT, shortened to the DTLS timer as
+ * dgram_adjust_rcv_timeout() would.  Returns 0 when it expired with nothing
+ * to read, 1 otherwise.  A non-blocking socket is left alone, as
+ * SO_RCVTIMEO would leave it; FIONBIO shows as O_NDELAY on Solaris.
+ */
+static int dgram_wait_rcv_timeout(BIO *b)
+{
+#if !defined(OPENSSL_SYS_WINDOWS) && defined(ENOPROTOOPT) && defined(POLLIN)
+    bio_dgram_data *data = (bio_dgram_data *)b->ptr;
+    OSSL_TIME wait = data->recv_timeout, timeleft;
+    struct pollfd pfd;
+    int flags, ms, n;
+
+    if (!data->no_rcvtimeo)
+        return 1;
+    if (!ossl_time_is_zero(data->next_timeout)) {
+        timeleft = ossl_time_subtract(data->next_timeout, ossl_time_now());
+        if (ossl_time_compare(timeleft, ossl_ticks2time(OSSL_TIME_US)) < 0)
+            timeleft = ossl_ticks2time(OSSL_TIME_US);
+        if (ossl_time_is_zero(wait) || ossl_time_compare(wait, timeleft) > 0)
+            wait = timeleft;
+    }
+    if (ossl_time_is_zero(wait))
+        return 1;
+    if ((flags = fcntl(b->num, F_GETFL)) < 0)
+        return 1;
+#ifdef O_NDELAY
+    if ((flags & (O_NONBLOCK | O_NDELAY)) != 0)
+        return 1;
+#else
+    if ((flags & O_NONBLOCK) != 0)
+        return 1;
+#endif
+    ms = ossl_time2ms(wait) > INT_MAX ? INT_MAX : (int)ossl_time2ms(wait);
+    if (ms == 0)
+        ms = 1;
+    pfd.fd = b->num;
+    pfd.events = POLLIN;
+    pfd.revents = 0;
+    while ((n = poll(&pfd, 1, ms)) < 0 && errno == EINTR)
+        continue;
+    if (n == 0) {
+        errno = EAGAIN;
+        return 0;
+    }
+#endif
+    return 1;
 }
 
 static int dgram_read(BIO *b, char *out, int outl)
@@ -418,8 +498,11 @@ static int dgram_read(BIO *b, char *out, int outl)
         dgram_adjust_rcv_timeout(b);
         if (data->peekmode)
             flags = MSG_PEEK;
-        ret = recvfrom(b->num, out, outl, flags,
-            BIO_ADDR_sockaddr_noconst(&peer), &len);
+        if (dgram_wait_rcv_timeout(b))
+            ret = recvfrom(b->num, out, outl, flags,
+                BIO_ADDR_sockaddr_noconst(&peer), &len);
+        else
+            ret = -1;
 
         if (!data->connected && ret >= 0)
             BIO_ctrl(b, BIO_CTRL_DGRAM_SET_PEER, 0, &peer);
@@ -784,11 +867,20 @@ static long dgram_ctrl(BIO *b, int cmd, long num, void *ptr)
                 "calling setsockopt()");
     }
 #else
-        if ((ret = setsockopt(b->num, SOL_SOCKET, SO_RCVTIMEO, ptr,
-                 sizeof(struct timeval)))
-            < 0)
-            ERR_raise_data(ERR_LIB_SYS, get_last_socket_error(),
-                "calling setsockopt()");
+        if (data->no_rcvtimeo) {
+            data->recv_timeout = ossl_time_from_timeval(*(struct timeval *)ptr);
+            ret = 0;
+        } else if ((ret = setsockopt(b->num, SOL_SOCKET, SO_RCVTIMEO, ptr,
+                        sizeof(struct timeval)))
+            < 0) {
+            if (dgram_rcvtimeo_unsupported(b, get_last_socket_error())) {
+                data->recv_timeout = ossl_time_from_timeval(*(struct timeval *)ptr);
+                ret = 0;
+            } else {
+                ERR_raise_data(ERR_LIB_SYS, get_last_socket_error(),
+                    "calling setsockopt()");
+            }
+        }
 #endif
     break;
     case BIO_CTRL_DGRAM_GET_RECV_TIMEOUT: {
@@ -811,11 +903,19 @@ static long dgram_ctrl(BIO *b, int cmd, long num, void *ptr)
 #else
         socklen_t sz = sizeof(struct timeval);
 
-        if ((ret = getsockopt(b->num, SOL_SOCKET, SO_RCVTIMEO,
-                 ptr, &sz))
+        if (data->no_rcvtimeo) {
+            *(struct timeval *)ptr = ossl_time_to_timeval(data->recv_timeout);
+            ret = (int)sizeof(struct timeval);
+        } else if ((ret = getsockopt(b->num, SOL_SOCKET, SO_RCVTIMEO,
+                        ptr, &sz))
             < 0) {
-            ERR_raise_data(ERR_LIB_SYS, get_last_socket_error(),
-                "calling getsockopt()");
+            if (dgram_rcvtimeo_unsupported(b, get_last_socket_error())) {
+                *(struct timeval *)ptr = ossl_time_to_timeval(data->recv_timeout);
+                ret = (int)sizeof(struct timeval);
+            } else {
+                ERR_raise_data(ERR_LIB_SYS, get_last_socket_error(),
+                    "calling getsockopt()");
+            }
         } else if (!ossl_assert((size_t)sz == sizeof(struct timeval))) {
             ERR_raise_data(ERR_LIB_BIO, ERR_R_INTERNAL_ERROR,
                 "Unexpected getsockopt(SO_RCVTIMEO) return size");

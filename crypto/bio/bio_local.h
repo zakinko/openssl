@@ -187,8 +187,14 @@ typedef struct bio_dgram_data_st {
     unsigned int mtu;
     OSSL_TIME next_timeout;
     OSSL_TIME socket_timeout;
+    /*
+     * Receive timeout kept here, and waited for with poll(), where the
+     * system refuses SO_RCVTIMEO (Solaris 10 answers ENOPROTOOPT).
+     */
+    OSSL_TIME recv_timeout;
     unsigned int peekmode;
     char local_addr_enabled;
+    char no_rcvtimeo;
 } bio_dgram_data;
 #endif
 
