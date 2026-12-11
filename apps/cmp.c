@@ -2363,8 +2363,10 @@ set_path:
         if (opt_keyspec != NULL)
             CMP_warn1("-keyspec %s", msg);
     } else {
-        if (opt_template == NULL)
+        if (opt_template == NULL) {
             CMP_err("Missing -template option for genm with infotype certReqTemplate");
+            goto err;
+        }
     }
 
     if (!setup_verification_ctx(ctx))
