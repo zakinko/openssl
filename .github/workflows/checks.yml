@@ -1,9 +1,13 @@
 name: solaris-reentrant-check
 on:
   push:
-    branches: [wip-reentrant-check]
+    branches: [wip-sol10-check]
+concurrency:
+  group: checks
+  cancel-in-progress: true
 env:
-  REFS: 3733e3e5032ce5cac5ad63d5ebd1cc0bb61230a9 dca35fd87054a0ac4bf0ffbc17cbb42a2da32709
+  REFS: dca35fd87054a0ac4bf0ffbc17cbb42a2da32709 51329000d4eec22410bd7cec50c7abb5fedd431b
+  TESTS: test_symbol_presence test_bio_dgram test_dtls13ack test_quic_radix test_tls13psk test_cmp_http test_dtls test_sslapi test_quicapi
 jobs:
   omnios:
     runs-on: ubuntu-latest
@@ -14,7 +18,7 @@ jobs:
         with:
           release: "r151058"
           usesh: true
-          envs: REFS
+          envs: REFS TESTS
           prepare: |
             pkg install -q developer/gcc14 developer/build/gnu-make || true
           run: |
@@ -22,15 +26,13 @@ jobs:
   solaris:
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    env:
-      REFS: dca35fd87054a0ac4bf0ffbc17cbb42a2da32709
     steps:
       - uses: actions/checkout@v4
       - uses: vmactions/solaris-vm@v1
         with:
           release: "11.4-gcc-14"
           usesh: true
-          envs: REFS
+          envs: REFS TESTS
           prepare: |
             pkg install -q developer/build/gnu-make || true
           run: |
