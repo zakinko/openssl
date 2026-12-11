@@ -68,8 +68,16 @@ my %stsymbols;                  # Static library symbols
 my %shsymbols;                  # Shared library symbols
 my %defsymbols;                 # Symbols taken from ordinals
 my $null_device = devnull();
+# The Solaris (and illumos) nm reports common symbols as 'D' in both its
+# POSIX (-P) and terse (-p) formats, so the duplicate check below would
+# take them for definitions.  Its default format names their section as
+# COMMON, so with that nm, list the static libraries in that format and
+# turn the lines into the POSIX form the rest of this test expects.
+my $solaris_nm = `nm -V 2>&1` =~ m|Solaris|;
 foreach (sort keys %stlibname) {
-    my $stlib_cmd = "nm -Pg $stlibpath{$_} 2> $null_device";
+    my $stlib_cmd = $solaris_nm
+        ? "nm -g $stlibpath{$_} 2> $null_device"
+        : "nm -Pg $stlibpath{$_} 2> $null_device";
     my $shlib_cmd = "nm -DPg $shlibpath{$_} 2> $null_device";
     my @stlib_lines;
     my @shlib_lines;
@@ -81,6 +89,18 @@ foreach (sort keys %stlibname) {
     if ($? != 0) {
         note "running '$stlib_cmd' => $?";
         @stlib_lines = ();
+    }
+    if ($solaris_nm) {
+        # [Index] | Value | Size | Type | Bind | Other | Shndx | Name
+        my %type = (FUNC => 'T', OBJT => 'D', NOTY => 'T');
+        @stlib_lines = map {
+            my @f = map { s|^\s+||; s|\s+$||; $_ } split m/\|/;
+            @f != 8                 ? ()
+            : $f[6] eq 'UNDEF'      ? "$f[7] U $f[1] $f[2]"
+            : $f[6] eq 'COMMON'     ? "$f[7] C $f[1] $f[2]"
+            : defined $type{$f[3]}  ? "$f[7] $type{$f[3]} $f[1] $f[2]"
+            : ()
+        } @stlib_lines;
     }
     unless (disabled('shared')) {
         @shlib_lines = map { s|\R$||; $_ } `$shlib_cmd`;
