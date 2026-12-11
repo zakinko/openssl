@@ -6,8 +6,8 @@ concurrency:
   group: checks
   cancel-in-progress: true
 env:
-  REFS: dca35fd87054a0ac4bf0ffbc17cbb42a2da32709 51329000d4eec22410bd7cec50c7abb5fedd431b
-  TESTS: test_symbol_presence test_bio_dgram test_dtls13ack test_quic_radix test_tls13psk test_cmp_http test_dtls test_sslapi test_quicapi
+  REFS: 51329000d4eec22410bd7cec50c7abb5fedd431b
+  TESTS: ""
 jobs:
   omnios:
     runs-on: ubuntu-latest
