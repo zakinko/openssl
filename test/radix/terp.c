@@ -410,7 +410,9 @@ static int SRDR_print_one(SRDR *srdr, BIO *bio, size_t i, int *was_end)
 
         GET_OPERAND(srdr, v);
         PRINT_OPC(PUSH_PZ);
-        if (v != NULL && strlen((const char *)v) == 1)
+        if (v == NULL)
+            BIO_printf(bio, "%20p", v);
+        else if (strlen((const char *)v) == 1)
             BIO_printf(bio, "%20p (%s)", v, (const char *)v);
         else
             BIO_printf(bio, "%20p (\"%s\")", v, (const char *)v);
