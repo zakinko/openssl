@@ -6,7 +6,7 @@ concurrency:
   group: checks
   cancel-in-progress: true
 env:
-  REFS: 51329000d4eec22410bd7cec50c7abb5fedd431b
+  REFS: 9bcde12ca81349cb5ce9346bcfd11f919ede4a09
   TESTS: ""
 jobs:
   omnios:
