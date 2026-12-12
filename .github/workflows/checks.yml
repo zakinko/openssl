@@ -3,7 +3,7 @@ on:
   push:
     branches: [wip-reentrant-check]
 env:
-  REFS: 3733e3e5032ce5cac5ad63d5ebd1cc0bb61230a9 dca35fd87054a0ac4bf0ffbc17cbb42a2da32709
+  REFS: 921682bf3f1cc58f509dbca1a9701a085e45abf6
 jobs:
   omnios:
     runs-on: ubuntu-latest
@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      REFS: dca35fd87054a0ac4bf0ffbc17cbb42a2da32709
+      REFS: 921682bf3f1cc58f509dbca1a9701a085e45abf6
     steps:
       - uses: actions/checkout@v4
       - uses: vmactions/solaris-vm@v1
