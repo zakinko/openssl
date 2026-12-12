@@ -11,6 +11,11 @@ if [ ! -x $PREFIX/bin/bmake ]; then
 	echo "--- bootstrap"
 	cd /var/tmp && curl -fsSL --retry 3 -o pkgsrc.tar.gz https://cdn.NetBSD.org/pub/pkgsrc/current/pkgsrc.tar.gz || exit 2
 	(cd /usr && gzip -dc /var/tmp/pkgsrc.tar.gz | tar xf -) ; rm -f /var/tmp/pkgsrc.tar.gz
+	# libnbcompat calls chflags(), which Solaris 11 lacks, unless on
+	# illumos or Linux; gcc 14 rejects the implicit declaration.
+	f=$T/pkgtools/libnbcompat/files/lchflags.c
+	sed 's/defined(__illumos__) || defined(__linux__)/defined(__illumos__) || defined(__sun) || defined(__linux__)/' $f > $f.new && mv $f.new $f
+	grep -n 'defined(__sun)' $f
 	cd $T/bootstrap && CC=${BUILDCC:-gcc} ./bootstrap --prefix $PREFIX --make-jobs 4 > /var/tmp/bootstrap.log 2>&1 || { tail -30 /var/tmp/bootstrap.log; exit 2; }
 	cat >> $PREFIX/etc/mk.conf <<EOM
 MAKE_JOBS=		4
