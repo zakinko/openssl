@@ -97,6 +97,22 @@ static uint64_t get_time_stamp(void);
 #endif /* (defined(OPENSSL_SYS_UNIX) && !defined(OPENSSL_SYS_VXWORKS)) \
           || defined(__DJGPP__) */
 
+/*
+ * Solaris 10 has the timers in librt only.  Refer to clock_gettime()
+ * weakly so that libcrypto does not need -lrt there, and fall back to
+ * gettimeofday() when librt is not loaded.
+ */
+#if defined(OSSL_POSIX_TIMER_OKAY) && defined(__sun) && defined(__SVR4)
+#if defined(__GNUC__)
+extern int clock_gettime(clockid_t clock_id, struct timespec *tp)
+    __attribute__((weak));
+#define OSSL_WEAK_CLOCK_GETTIME
+#elif defined(__SUNPRO_C)
+#pragma weak clock_gettime
+#define OSSL_WEAK_CLOCK_GETTIME
+#endif
+#endif
+
 #if defined(OPENSSL_RAND_SEED_NONE)
 /* none means none. this simplifies the following logic */
 #undef OPENSSL_RAND_SEED_OS
@@ -796,6 +812,9 @@ int ossl_pool_add_nonce_data(RAND_POOL *pool)
 static uint64_t get_time_stamp(void)
 {
 #if defined(OSSL_POSIX_TIMER_OKAY)
+#if defined(OSSL_WEAK_CLOCK_GETTIME)
+    if (clock_gettime != NULL)
+#endif
     {
         struct timespec ts;
 
