@@ -56,10 +56,36 @@ static void ossl_sleep_millis(uint64_t millis)
 
 /* nanosleep is defined by POSIX.1-2001 */
 #include <time.h>
+#if defined(__sun) && defined(__SVR4)
+/*
+ * Solaris 10 has nanosleep() in librt only.  Refer to it weakly so that
+ * libcrypto does not need -lrt there, and fall back to usleep() when
+ * librt is not loaded.
+ */
+#include <unistd.h>
+#if defined(__GNUC__)
+extern int nanosleep(const struct timespec *rqtp, struct timespec *rmtp)
+    __attribute__((weak));
+#define OSSL_WEAK_NANOSLEEP
+#elif defined(__SUNPRO_C)
+#pragma weak nanosleep
+#define OSSL_WEAK_NANOSLEEP
+#endif
+#endif
 static void ossl_sleep_millis(uint64_t millis)
 {
     struct timespec ts;
 
+#if defined(OSSL_WEAK_NANOSLEEP)
+    if (nanosleep == NULL) {
+        unsigned int s = (unsigned int)(millis / 1000);
+
+        if (s > 0)
+            sleep(s);
+        usleep((unsigned int)((millis % 1000) * 1000));
+        return;
+    }
+#endif
     ts.tv_sec = (long int)(millis / 1000);
     ts.tv_nsec = (long int)(millis % 1000) * 1000000ul;
     nanosleep(&ts, NULL);
