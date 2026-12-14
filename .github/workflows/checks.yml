@@ -3,7 +3,7 @@ on:
   push:
     branches: [wip-reentrant-check]
 env:
-  REFS: 921682bf3f1cc58f509dbca1a9701a085e45abf6
+  REFS: 681b9366fdf91bbc411db13eab9bf785663ff62c
 jobs:
   omnios:
     runs-on: ubuntu-latest
@@ -18,12 +18,12 @@ jobs:
           prepare: |
             pkg install -q developer/gcc14 developer/build/gnu-make || true
           run: |
-            sh .github/ci/reentrant-check.sh
+            echo | gcc -dM -E - | grep -i sunos; sh .github/ci/reentrant-check.sh
   solaris:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      REFS: 921682bf3f1cc58f509dbca1a9701a085e45abf6
+      REFS: 681b9366fdf91bbc411db13eab9bf785663ff62c
     steps:
       - uses: actions/checkout@v4
       - uses: vmactions/solaris-vm@v1
@@ -34,4 +34,4 @@ jobs:
           prepare: |
             pkg install -q developer/build/gnu-make || true
           run: |
-            sh .github/ci/reentrant-check.sh
+            echo | gcc -dM -E - | grep -i sunos; sh .github/ci/reentrant-check.sh
