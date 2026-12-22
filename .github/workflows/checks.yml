@@ -3,11 +3,11 @@ on:
   push:
     branches: [wip-reentrant-check]
 env:
-  REFS: ce866a2d39f73a640354abdc905984dda47dd8b2
+  REFS: 6bff038d4c7b5cf7224e3dbed292c11b14586dcc 8cfc994f95e0e4b2a0e91c3d84ad928a001cb77c
 jobs:
   omnios:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
       - uses: vmactions/omnios-vm@v1
@@ -21,9 +21,9 @@ jobs:
             sh .github/ci/reentrant-check.sh
   solaris:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300
     env:
-      REFS: ce866a2d39f73a640354abdc905984dda47dd8b2
+      REFS: 6bff038d4c7b5cf7224e3dbed292c11b14586dcc 8cfc994f95e0e4b2a0e91c3d84ad928a001cb77c
     steps:
       - uses: actions/checkout@v4
       - uses: vmactions/solaris-vm@v1

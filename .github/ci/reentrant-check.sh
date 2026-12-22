@@ -14,5 +14,6 @@ for c in ${REFS}; do
 	gmake test HARNESS_JOBS=4 > test.log 2>&1; echo "test rc=$?"
 	grep -E '^Files=|^Result:' test.log | tail -2
 	grep -E '\.t +\(Wstat' test.log | head -10
+	echo "failed:"; sed -n "s/.*Looks like you failed .*\] \([0-9][0-9]-[^ ]*\.t\).*/  \1/p" test.log | sort -u
 	cd $W
 done
